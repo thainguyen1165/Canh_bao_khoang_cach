@@ -25,18 +25,20 @@ def compile_simulation(iverilog, top, target, clock=None):
     )
 
 
-def measure(vvp, binary, distance, no_echo):
+def measure(vvp, binary, distance, speed, no_data):
     run = subprocess.run(
-        [vvp, str(binary), f"+distance_cm={distance}", f"+no_echo={int(no_echo)}"],
+        [vvp, str(binary), f"+distance_m={distance}", f"+speed_kmh={speed}",
+         f"+no_data={int(no_data)}"],
         cwd=ROOT, capture_output=True, text=True, check=True, timeout=5,
     )
     result = next(line for line in run.stdout.splitlines() if line.startswith("RESULT "))
-    _, level, valid, green, yellow, red, buzzer = result.split()
+    _, level, valid, green, yellow, red, buzzer, brake = result.split()
     return {
         "level": int(level),
         "valid": valid == "1",
-        "outputs": [bit == "1" for bit in (green, yellow, red, buzzer)],
-        "echo_us": distance * 58 if valid == "1" else None,
+        "outputs": [bit == "1" for bit in (green, yellow, red, buzzer, brake)],
+        "distance_m": distance,
+        "speed_kmh": speed,
     }
 
 
@@ -72,14 +74,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
         args = parse_qs(url.query)
         try:
             distance = int(args.get("distance", [""])[0])
-            no_echo = args.get("no_echo", ["0"])[0]
-            if not 2 <= distance <= 400 or no_echo not in ("0", "1"):
+            speed = int(args.get("speed", [""])[0])
+            no_data = args.get("no_data", ["0"])[0]
+            if not 0 <= distance <= 400 or not 0 <= speed <= 300 or no_data not in ("0", "1"):
                 raise ValueError
         except ValueError:
-            self.json_reply(400, {"error": "Nhập khoảng cách nguyên từ 2 đến 400 cm."})
+            self.json_reply(400, {"error": "Nhập khoảng cách nguyên 0–400 m và vận tốc nguyên 0–300 km/h."})
             return
         try:
-            data = measure(self.vvp, self.binary, distance, no_echo == "1")
+            data = measure(self.vvp, self.binary, distance, speed, no_data == "1")
         except (OSError, subprocess.SubprocessError, StopIteration, ValueError) as error:
             self.log_error("%s", error)
             self.json_reply(500, {"error": "Icarus Verilog không trả về kết quả."})
@@ -93,7 +96,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--test", action="store_true", help="run the 14 regression scenarios")
+    parser.add_argument("--test", action="store_true", help="run distance/speed regression tests")
     parser.add_argument("--clock", type=int, choices=(1, 50), default=1, help="test clock in MHz")
     parser.add_argument("--no-browser", action="store_true", help="print the URL without opening it")
     options = parser.parse_args()
