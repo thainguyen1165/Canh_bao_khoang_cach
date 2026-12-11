@@ -22,12 +22,12 @@ struct Simulation {
     let executable: String
     let binary: String
 
-    func measure(distance: Int, noEcho: Bool) throws -> Reading {
+    func measure(distance: Int, speed: Int, noEcho: Bool) throws -> Reading {
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = [executable, binary, "+distance_cm=\(distance)",
-                             "+no_echo=\(noEcho ? 1 : 0)"]
+        process.arguments = [executable, binary, "+distance_m=\(distance)",
+                             "+speed_kmh=\(speed)", "+no_data=\(noEcho ? 1 : 0)"]
         process.standardOutput = output
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
@@ -38,7 +38,7 @@ struct Simulation {
             .split(whereSeparator: \.isNewline)
             .first { $0.hasPrefix("RESULT ") }
         let fields = line?.split(separator: " ").dropFirst().map(String.init) ?? []
-        guard fields.count == 6, let level = Int(fields[0]), (0...3).contains(level),
+        guard fields.count == 7, let level = Int(fields[0]), (0...3).contains(level),
               fields.dropFirst().allSatisfy({ $0 == "0" || $0 == "1" }) else {
             throw SimulationError.invalidResult
         }

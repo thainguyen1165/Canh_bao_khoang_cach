@@ -27,6 +27,7 @@ struct CanhBaoVatCan: App {
 
 private struct Dashboard: View {
     let simulation: Simulation
+    @State private var speed = 60
     @State private var distance = 80
     @State private var enteredDistance = "80"
     @State private var noEcho = false
@@ -34,7 +35,7 @@ private struct Dashboard: View {
     @State private var error: String?
     @FocusState private var editingDistance: Bool
 
-    private let levels = ["An toàn", "Cảnh báo", "Nguy hiểm", "Lỗi Echo"]
+    private let levels = ["An toàn", "Cảnh báo", "Nguy hiểm", "Lỗi dữ liệu"]
     private let colors: [Color] = [.green, .orange, .red, .purple]
 
     private var color: Color {
@@ -42,14 +43,14 @@ private struct Dashboard: View {
     }
 
     private var status: String {
-        reading.map { levels[$0.level] } ?? (error == nil ? "Đang mô phỏng…" : "Lỗi mô phỏng")
+        reading.map { $0.outputs[4] ? "Phanh tự động" : levels[$0.level] } ?? (error == nil ? "Đang mô phỏng…" : "Lỗi mô phỏng")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Cảnh báo vật cản").font(.largeTitle.bold())
-                Text("HC-SR04  ·  Mô phỏng Verilog 1 MHz").foregroundStyle(.secondary)
+                Text("Xe  ·  Mô phỏng Verilog 1 MHz").foregroundStyle(.secondary)
             }
             controls
             DistanceDiagram(distance: distance, color: color)
@@ -65,15 +66,16 @@ private struct Dashboard: View {
         .onChange(of: editingDistance) {
             if !editingDistance { applyDistance() }
         }
-        .task(id: distance * 2 + (noEcho ? 1 : 0)) {
+        .task(id: (speed * 401 + distance) * 2 + (noEcho ? 1 : 0)) {
             let sampleDistance = distance
+            let sampleSpeed = speed
             let sampleNoEcho = noEcho
             reading = nil
             error = nil
             do {
                 try await Task.sleep(nanoseconds: 60_000_000)
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try simulation.measure(distance: sampleDistance, noEcho: sampleNoEcho)
+                    try simulation.measure(distance: sampleDistance, speed: sampleSpeed, noEcho: sampleNoEcho)
                 }.value
                 try Task.checkCancellation()
                 reading = result
@@ -93,35 +95,37 @@ private struct Dashboard: View {
             HStack {
                 Text("Khoảng cách vật cản").font(.headline)
                 Spacer()
-                TextField("Khoảng cách (cm)", text: $enteredDistance)
+                TextField("Khoảng cách (m)", text: $enteredDistance)
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
                     .focused($editingDistance)
                     .onSubmit { applyDistance() }
                     .frame(width: 64)
-                Text("cm").foregroundStyle(.secondary)
+                Text("m").foregroundStyle(.secondary)
             }
             Slider(value: Binding(get: { Double(distance) },
                                   set: { distance = Int($0.rounded()) }),
-                   in: 2...400, step: 1) {
+                   in: 0...400, step: 1) {
                 Text("Khoảng cách vật cản")
             }
             .labelsHidden()
             HStack {
-                Text("2 cm")
+                Text("0 m")
                 Spacer()
-                Text("400 cm")
+                Text("400 m")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
-            Toggle("Giả lập mất Echo", isOn: $noEcho).toggleStyle(.checkbox)
+            Stepper("Vận tốc: \(speed) km/h", value: $speed, in: 0...300)
+            Text("Phanh là tín hiệu mô phỏng, chưa kết nối với xe thật.").font(.caption)
+            Toggle("Giả lập mất dữ liệu", isOn: $noEcho).toggleStyle(.checkbox)
         }
     }
 
     private func applyDistance() {
         if let entered = Int(enteredDistance.trimmingCharacters(in: .whitespaces)) {
-            distance = min(400, max(2, entered))
+            distance = min(400, max(0, entered))
         }
         enteredDistance = String(distance)
     }
@@ -135,8 +139,8 @@ private struct Dashboard: View {
                 Text(error).foregroundStyle(.secondary)
             } else if let reading {
                 Text(reading.valid
-                     ? "Độ rộng xung Echo · \((distance * 58).formatted()) µs"
-                     : "Không nhận được xung Echo hợp lệ")
+                     ? "\(distance) m · \(speed) km/h"
+                     : "Không nhận được dữ liệu hợp lệ")
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 10) {
@@ -144,6 +148,7 @@ private struct Dashboard: View {
                 indicator("LED vàng", index: 1, tint: .orange)
                 indicator("LED đỏ", index: 2, tint: .red)
                 indicator("Còi", index: 3, tint: .red)
+                indicator("Phanh", index: 4, tint: .red)
             }
         }
     }
@@ -176,7 +181,7 @@ private struct DistanceDiagram: View {
         GeometryReader { area in
             let start = 97.0
             let finish = max(start, area.size.width - 38)
-            let x = start + (finish - start) * CGFloat(distance - 2) / 398
+            let x = start + (finish - start) * CGFloat(distance) / 400
             Path { path in
                 path.move(to: CGPoint(x: 72, y: 54))
                 path.addLine(to: CGPoint(x: finish, y: 54))
@@ -195,15 +200,15 @@ private struct DistanceDiagram: View {
             .padding(8)
             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 7))
             .position(x: 36, y: 54)
-            Text("HC-SR04").font(.caption).foregroundStyle(.secondary)
+            Text("Xe").font(.caption).foregroundStyle(.secondary)
                 .position(x: 36, y: 88)
             RoundedRectangle(cornerRadius: 4).fill(color).frame(width: 16, height: 41)
                 .position(x: x, y: 54)
-            Text("\(distance) cm").font(.subheadline.monospacedDigit().weight(.semibold))
+            Text("\(distance) m").font(.subheadline.monospacedDigit().weight(.semibold))
                 .position(x: x, y: 16)
             Text("Vật cản").font(.caption).foregroundStyle(.secondary)
                 .position(x: x, y: 88)
         }
-        .accessibilityLabel("Cảm biến đến vật cản: \(distance) cm")
+        .accessibilityLabel("Cảm biến đến vật cản: \(distance) m")
     }
 }
