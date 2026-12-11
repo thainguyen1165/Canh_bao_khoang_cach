@@ -30,7 +30,7 @@
     .obstacle { left:var(--position); }
     .obstacle i { width:16px; height:38px; background:var(--active); border-radius:4px; }
     .obstacle strong { position:absolute; bottom:100%; margin-bottom:4px; color:var(--ink); }
-    .signals { list-style:none; margin:14px 0 0; padding:0; display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+    .signals { list-style:none; margin:14px 0 0; padding:0; display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
     .signals li { display:grid; gap:2px; padding:9px; background:#edf2f5; border-radius:8px; }
     .signals li[data-on=true] { background:var(--tint); }
     .signals strong { display:flex; align-items:center; gap:6px; font-size:.88rem; }
@@ -44,20 +44,26 @@
   <main>
     <header>
       <h1>Cảnh báo vật cản</h1>
-      <p>HC-SR04 · Mô phỏng Verilog 1 MHz</p>
+      <p>Khoảng cách theo vận tốc · Mô phỏng Verilog 1 MHz</p>
     </header>
     <section aria-label="Điều khiển mô phỏng">
       <div class="row">
         <label for="distance" class="strong">Khoảng cách vật cản</label>
-        <div><input id="distance" type="number" min="2" max="400" step="1" value="80" aria-describedby="unit"> <span id="unit">cm</span></div>
+        <div><input id="distance" type="number" min="0" max="400" step="1" value="80" aria-describedby="unit"> <span id="unit">m</span></div>
       </div>
-      <input id="slider" type="range" min="2" max="400" value="80" aria-label="Khoảng cách vật cản (cm)">
-      <div class="row bounds"><span>2 cm</span><span>400 cm</span></div>
-      <label class="check"><input id="no-echo" type="checkbox"> Giả lập mất Echo</label>
+      <input id="slider" type="range" min="0" max="400" value="80" aria-label="Khoảng cách vật cản (m)">
+      <div class="row bounds"><span>0 m</span><span>400 m</span></div>
+      <div class="row" style="margin-top:16px">
+        <label for="speed" class="strong">Vận tốc hiện tại</label>
+        <div><input id="speed" type="number" min="0" max="300" step="1" value="60"> km/h</div>
+      </div>
+      <p id="thresholds" style="margin-top:12px"></p>
+      <label class="check"><input id="sound" type="checkbox"> Bật âm thanh còi</label>
+      <label class="check"><input id="no-echo" type="checkbox"> Giả lập mất dữ liệu</label>
       <div class="diagram" id="diagram" aria-hidden="true">
         <div class="track">
-          <div class="sensor"><i></i>HC-SR04</div>
-          <div class="obstacle"><strong id="scene-distance">80 cm</strong><i></i>Vật cản</div>
+          <div class="sensor"><i></i>Xe</div>
+          <div class="obstacle"><strong id="scene-distance">80 m</strong><i></i>Vật cản</div>
         </div>
       </div>
     </section>
@@ -71,21 +77,46 @@
         <li style="--lamp:#a16a04;--tint:#fff1d1"><strong>LED vàng</strong><span>—</span></li>
         <li style="--lamp:#b92d34;--tint:#fbe8e8"><strong>LED đỏ</strong><span>—</span></li>
         <li style="--lamp:#b92d34;--tint:#fbe8e8"><strong>Còi</strong><span>—</span></li>
+        <li style="--lamp:#b92d34;--tint:#fbe8e8"><strong>Phanh tự động</strong><span>—</span></li>
       </ul>
+      <p>Phanh là tín hiệu mô phỏng, chưa kết nối với xe thật.</p>
     </section>
   </main>
   <script>
     const slider = document.querySelector("#slider");
     const distance = document.querySelector("#distance");
+    const speed = document.querySelector("#speed");
+    const sound = document.querySelector("#sound");
+    let audioContext, oscillator;
+    let buzzerOn = false;
+    function updateSound(on) {
+      buzzerOn = on;
+      if (oscillator) { oscillator.stop(); oscillator = null; }
+      if (on && sound.checked && audioContext?.state === "running") {
+        oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        gain.gain.value = 0.08;
+        oscillator.frequency.value = 880;
+        oscillator.connect(gain).connect(audioContext.destination);
+        oscillator.start();
+      }
+    }
+    sound.addEventListener("change", async () => {
+      if (sound.checked) {
+        audioContext ??= new AudioContext();
+        await audioContext.resume();
+      }
+      updateSound(buzzerOn);
+    });
+    window.addEventListener("pagehide", () => updateSound(false));
     const noEcho = document.querySelector("#no-echo");
     const diagram = document.querySelector("#diagram");
     const sceneDistance = document.querySelector("#scene-distance");
     const statusLabel = document.querySelector("#status");
     const detail = document.querySelector("#detail");
     const signals = [...document.querySelectorAll("#signals li")];
-    const labels = ["An toàn", "Cảnh báo", "Nguy hiểm", "Lỗi Echo"];
+    const labels = ["An toàn", "Cảnh báo", "Nguy hiểm", "Lỗi dữ liệu"];
     const colors = ["#07744f", "#865704", "#b92d34", "#734a98"];
-    const format = new Intl.NumberFormat("vi-VN");
     let timer;
     let revision = 0;
 
@@ -99,9 +130,14 @@
 
     function schedule() {
       const request = ++revision;
-      const cm = Number(slider.value);
-      diagram.style.setProperty("--position", ((cm - 2) / 398 * 100) + "%");
-      sceneDistance.textContent = cm + " cm";
+      const metres = Number(slider.value);
+      const kmh = Number(speed.value);
+      const thresholds = kmh >= 100 ? [75, 45, 35] : kmh >= 80 ? [55, 40, 30] : [35, 20, 10];
+      document.querySelector("#thresholds").textContent =
+        `An toàn ≥ ${thresholds[0]} m · Đỏ + còi ${kmh >= 100 ? "<" : "≤"} ${thresholds[1]} m · Phanh < ${thresholds[2]} m`;
+      updateSound(false);
+      diagram.style.setProperty("--position", (metres / 400 * 100) + "%");
+      sceneDistance.textContent = metres + " m";
       statusLabel.textContent = "Đang mô phỏng…";
       detail.textContent = "";
       document.documentElement.style.setProperty("--active", "#126b78");
@@ -109,16 +145,17 @@
       clearTimeout(timer);
       timer = setTimeout(async () => {
         try {
-          const response = await fetch("/api/measure?distance=" + cm + "&no_echo=" + Number(noEcho.checked));
+          const response = await fetch("/api/measure?distance=" + metres + "&speed=" + kmh + "&no_data=" + Number(noEcho.checked));
           const result = await response.json();
           if (request !== revision) return;
           if (!response.ok) throw new Error(result.error);
-          statusLabel.textContent = labels[result.level];
+          statusLabel.textContent = result.outputs[4] ? "Phanh tự động" : labels[result.level];
           detail.textContent = result.valid
-            ? "Độ rộng xung Echo · " + format.format(result.echo_us) + " µs"
-            : "Không nhận được xung Echo hợp lệ.";
+            ? result.distance_m + " m · " + result.speed_kmh + " km/h"
+            : "Không nhận được dữ liệu hợp lệ.";
           document.documentElement.style.setProperty("--active", colors[result.level]);
           showSignals(result.outputs);
+          updateSound(result.outputs[3]);
         } catch (error) {
           if (request !== revision) return;
           statusLabel.textContent = "Không chạy được mô phỏng";
@@ -129,7 +166,7 @@
 
     function applyDistance() {
       const value = distance.valueAsNumber;
-      const next = Number.isFinite(value) ? Math.min(400, Math.max(2, Math.round(value))) : slider.value;
+      const next = Number.isFinite(value) ? Math.min(400, Math.max(0, Math.round(value))) : slider.value;
       slider.value = next;
       distance.value = next;
       schedule();
@@ -142,6 +179,10 @@
     distance.addEventListener("change", applyDistance);
     distance.addEventListener("keydown", (event) => {
       if (event.key === "Enter") applyDistance();
+    });
+    speed.addEventListener("change", () => {
+      speed.value = Math.min(300, Math.max(0, Math.round(Number(speed.value) || 0)));
+      schedule();
     });
     noEcho.addEventListener("change", schedule);
     schedule();
