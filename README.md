@@ -8,7 +8,7 @@ Dự án dùng Verilog để quyết định LED, còi và tín hiệu phanh t�
 |---|---|---|---|---|
 | 0 ≤ v < 80 | d ≥ 35 m | 20 < d < 35 m | d ≤ 20 m | d < 10 m |
 | 80 ≤ v < 100 | d ≥ 55 m | 40 < d < 55 m | d ≤ 40 m | d < 30 m |
-| 100 ≤ v ≤ 300 | d ≥ 75 m | 45 ≤ d < 75 m | d < 45 m | d < 35 m |
+| 100 ≤ v ≤ 120 | d ≥ 75 m | 45 ≤ d < 75 m | d < 45 m | d < 35 m |
 
 Khi phanh, LED đỏ và còi vẫn bật. Đúng 10/30/35 m chưa phanh.
 Ví dụ: 60 km/h, 20 m → đỏ + còi; 9 m → phanh.
