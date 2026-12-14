@@ -28,9 +28,9 @@ module obstacle_warning #(parameter integer CLK_MHZ = 50)(
         end else begin
             result_ready <= sample_ready;
             if (sample_ready) begin
-                valid <= sample_valid && distance_m <= 400 && speed_kmh <= 300;
+                valid <= sample_valid && distance_m <= 400 && speed_kmh <= 120;
                 brake <= 0;
-                if (!sample_valid || distance_m > 400 || speed_kmh > 300)
+             if (!sample_valid || distance_m > 400 || speed_kmh > 120)
                     level <= FAULT;
                 else begin
                     brake <= distance_m < brake_distance;
