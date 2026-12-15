@@ -10,7 +10,7 @@ module tb_obstacle_gui;
     initial begin
         if (!$value$plusargs("distance_m=%d", distance_arg) || distance_arg < 0 || distance_arg > 400)
             $fatal(1, "distance_m must be 0..400");
-        if (!$value$plusargs("speed_kmh=%d", speed_arg) || speed_arg < 0 || speed_arg > 300)
+        if (!$value$plusargs("speed_kmh=%d", speed_arg) || speed_arg < 0 || speed_arg > 120)
             $fatal(1, "speed_kmh must be 0..300");
         if (!$value$plusargs("no_data=%d", no_data)) no_data = 0;
         repeat (5) @(negedge clk);
