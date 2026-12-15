@@ -12,7 +12,6 @@ module obstacle_warning #(parameter integer CLK_MHZ = 50)(
     wire [15:0] safe_distance = speed_kmh >= 100 ? 75 : speed_kmh >= 80 ? 55 : 35;
     wire [15:0] danger_distance = speed_kmh >= 100 ? 45 : speed_kmh >= 80 ? 40 : 20;
     wire [15:0] brake_distance = speed_kmh >= 100 ? 35 : speed_kmh >= 80 ? 30 : 10;
-    // 60/80 danger includes the boundary; 100+ uses strictly below 45 m.
     wire danger = speed_kmh >= 100 ? distance_m < danger_distance
                                          : distance_m <= danger_distance;
     assign led_green = level == SAFE;
