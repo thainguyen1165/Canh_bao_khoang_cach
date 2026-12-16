@@ -1,5 +1,4 @@
  `timescale 1ns/1ps
-// Whole metres and km/h; sample_valid covers both inputs in the same sample.
 module obstacle_warning #(parameter integer CLK_MHZ = 50)(
     input wire clk, rst, sample_ready, sample_valid,
     input wire [15:0] distance_m, speed_kmh,
